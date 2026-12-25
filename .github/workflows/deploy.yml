@@ -1,0 +1,68 @@
+name: Build and deploy Royal Chandra Hotel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Recover original Bolt project from Git history
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show 46e0c36f75c92bf0cf9e5e69f9bd4bff630795f1:project-bolt-sb1-4hcyhrwp.zip > /tmp/royal-chandra-original.zip
+          mkdir -p /tmp/royal-chandra-restore
+          unzip -q /tmp/royal-chandra-original.zip -d /tmp/royal-chandra-restore
+          test -f /tmp/royal-chandra-restore/project/src/main.tsx
+          test -f /tmp/royal-chandra-restore/project/src/App.tsx
+          cp vite.config.ts /tmp/royal-chandra-vite.config.ts
+          cp -a /tmp/royal-chandra-restore/project/. .
+          cp /tmp/royal-chandra-vite.config.ts vite.config.ts
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build website
+        run: npm run build
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload built website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
